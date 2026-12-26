@@ -34,6 +34,29 @@ describe('parallelLimit', function() {
     assert.deepStrictEqual(results, [1, 2, 3]);
   });
 
+  it('finishes without unwinding a promise chain for every completed item', async function() {
+    const params = Array.from({ length: 1000 }, (_, i) => i);
+    let finished = false;
+    let turns = 0;
+    // Count microtasks only after the last item starts, independent of wall clock time.
+    function countTurns() {
+      if (!finished && ++turns < params.length) {
+        queueMicrotask(countTurns);
+      }
+    }
+
+    const results = await parallelLimit(params, (val, index) => {
+      if (index === params.length - 1) {
+        queueMicrotask(countTurns);
+      }
+      return val;
+    }, 1);
+    finished = true;
+
+    assert.deepStrictEqual(results, params);
+    assert.ok(turns < params.length, `${turns} microtasks after the last item started`);
+  });
+
   it('rejects non-positive and NaN limits', async function() {
     await assert.rejects(
       () => parallelLimit([1, 2], value => Promise.resolve(value), NaN),
